@@ -234,10 +234,16 @@ def create_app(engine: NonGenerativeWritingEngine | None = None) -> FastAPI:
 
         @app.get("/{full_path:path}")
         async def serve_spa(full_path: str):
-            candidate = (WEB_DIST_DIR / full_path).resolve()
-            if full_path and candidate.is_file() and WEB_DIST_DIR.resolve() in candidate.parents:
+            clean = full_path.strip("/")
+            # Never serve index.html for unknown API routes, dotfiles, or missing static probes
+            if clean.startswith(("api/", ".")) or clean == "api":
+                raise HTTPException(status_code=404, detail="Not found")
+            candidate = (WEB_DIST_DIR / clean).resolve()
+            if clean and candidate.is_file() and WEB_DIST_DIR.resolve() in candidate.parents:
                 return FileResponse(str(candidate))
-            return FileResponse(str(WEB_DIST_DIR / "index.html"))
+            if clean in ("", "about", "privacy"):
+                return FileResponse(str(WEB_DIST_DIR / "index.html"))
+            raise HTTPException(status_code=404, detail="Not found")
 
     return app
 

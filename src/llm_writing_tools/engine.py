@@ -194,6 +194,14 @@ def _span_to_token_indices(
     return matched
 
 
+def _load_compiled_tokenizer(path: Path):
+    """Load a HuggingFace Rust tokenizer compatible with both tokenizers 0.x and 1.x."""
+    tok = Tokenizer.from_file(str(path))
+    if not hasattr(tok, "encode") and hasattr(tok, "compile"):
+        return tok.compile()
+    return tok
+
+
 class NonGenerativeWritingEngine:
     """Production CPU inference engine for Contextual Semantic Thesaurus & Best Word."""
 
@@ -230,7 +238,7 @@ class NonGenerativeWritingEngine:
         # 1. Load Semantic Thesaurus components (Qwen2.5-0.5B L14 fused L08+L13)
         qwen_dir = self.onnx_dir / "qwen05b_l14"
         qwen_file = self.onnx_manifest["qwen_thesaurus"]["onnx_file"]
-        self.qwen_tok = Tokenizer.from_file(str(qwen_dir / "tokenizer.json"))
+        self.qwen_tok = _load_compiled_tokenizer(qwen_dir / "tokenizer.json")
         self.qwen_sess = ort.InferenceSession(
             str(qwen_dir / qwen_file), sess_options=opts, providers=["CPUExecutionProvider"]
         )
@@ -243,7 +251,13 @@ class NonGenerativeWritingEngine:
         mb_dir = self.onnx_dir / "modernbert_l26"
         mb_file = self.onnx_manifest["modernbert_cloze"]["onnx_file"]
         self.mb_mask_token = self.onnx_manifest["modernbert_cloze"].get("mask_token", "[MASK]")
-        self.mb_tok = Tokenizer.from_file(str(mb_dir / "tokenizer.json"))
+        raw_mb_tok = Tokenizer.from_file(str(mb_dir / "tokenizer.json"))
+        self.mb_mask_id = raw_mb_tok.token_to_id(self.mb_mask_token)
+        self.mb_tok = (
+            raw_mb_tok.compile()
+            if not hasattr(raw_mb_tok, "encode") and hasattr(raw_mb_tok, "compile")
+            else raw_mb_tok
+        )
         self.mb_sess = ort.InferenceSession(
             str(mb_dir / mb_file), sess_options=opts, providers=["CPUExecutionProvider"]
         )
@@ -381,8 +395,8 @@ class NonGenerativeWritingEngine:
         mask = np.ones_like(ids, dtype=np.int64)
         (h26,) = self.mb_sess.run(None, {"input_ids": ids, "attention_mask": mask})
 
-        mask_id = self.mb_tok.token_to_id(self.mb_mask_token)
-        if mask_id in enc.ids:
+        mask_id = self.mb_mask_id
+        if mask_id is not None and mask_id in enc.ids:
             tok_idx = enc.ids.index(mask_id)
         else:
             matched = _span_to_token_indices(

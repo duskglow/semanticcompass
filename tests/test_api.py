@@ -63,6 +63,8 @@ def test_end_to_end_cpu_api():
                     r_page = await client.get(spa_path)
                     assert r_page.status_code == 200
                     assert "Semantic Compass" in r_page.text
+                for missing in ("/.env", "/api/config", "/robots.txt"):
+                    assert (await client.get(missing)).status_code == 404
 
             # 3. Input size cap enforcement
             r_too_long = await client.post(
