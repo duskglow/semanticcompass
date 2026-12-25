@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-writing-tools"
+version = "0.1.0"
+description = "Non-generative semantic writing tools powered by middle-layer directional activation analysis."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "scikit-learn>=1.5",
+    "nltk>=3.9",
+    "wordfreq>=3.1",
+    "lemminflect>=0.2.3",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+# Offline benchmarking, indexing, and ONNX export (not required for CPU production serving)
+offline = [
+    "torch>=2.6",
+    "transformers>=4.49",
+    "accelerate>=1.3",
+    "safetensors>=0.5",
+    "sentencepiece>=0.2",
+    "onnx>=1.17",
+    "onnxscript>=0.2",
+]
+# CPU-only production runtime (zero PyTorch, zero generative decoding)
+serve = [
+    "onnxruntime>=1.20",
+    "tokenizers>=0.21",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.9",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

@@ -1,0 +1,28 @@
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Downloaded corpora, models, and built binary indexes (reproducible via scripts/)
+data/raw/
+data/index/
+data/models/
+data/benchmarks/
+
+# Frontend build artifacts & deps
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Environment config
+.env
+.env.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
