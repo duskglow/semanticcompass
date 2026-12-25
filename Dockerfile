@@ -22,10 +22,8 @@ COPY src/ ./src/
 RUN pip install --no-cache-dir --upgrade pip \
  && pip install --no-cache-dir ".[serve]"
 
-# Copy prebuilt static frontend and offline-built non-generative artifacts
+# Copy prebuilt static frontend (data/index and data/models/onnx are mounted at runtime)
 COPY --from=web-builder /web/dist ./web/dist
-COPY data/index ./data/index
-COPY data/models/onnx ./data/models/onnx
 
 EXPOSE 8000
 CMD ["uvicorn", "llm_writing_tools.api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

@@ -51,7 +51,7 @@ EOF
 
 docker compose up -d --build
 ```
-Caddy automatically provisions and renews a Let's Encrypt TLS certificate on ports 80/443 and proxies traffic to the isolated FastAPI container.
+`docker-compose.yml` mounts `./data/index` and `./data/models/onnx` read-only into the container (so future code rebuilds take seconds without copying 1.18 GB of artifacts), and Caddy automatically provisions and renews a Let's Encrypt TLS certificate on ports 80/443.
 
 > **Testing without a domain yet?** Set `SITE_DOMAIN=:80` in `.env` and access `http://<SERVER_IP>` directly.
 

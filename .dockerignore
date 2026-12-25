@@ -3,8 +3,6 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-data/raw/
-data/benchmarks/
-data/models/hf_cache/
+data/
 web/node_modules/
 web/dist/

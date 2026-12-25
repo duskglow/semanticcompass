@@ -2,10 +2,14 @@ services:
   app:
     build: .
     restart: unless-stopped
+    mem_limit: 4g
     environment:
       - RATE_LIMIT_RPM=60
       - MAX_CONCURRENT_INFERENCE=4
       - CORS_ORIGINS=${CORS_ORIGINS:-https://semanticcompass.com,https://www.semanticcompass.com}
+    volumes:
+      - ./data/index:/app/data/index:ro
+      - ./data/models/onnx:/app/data/models/onnx:ro
     expose:
       - "8000"
     healthcheck:
