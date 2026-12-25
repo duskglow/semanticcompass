@@ -4,6 +4,7 @@ import {
   BookOpen,
   Compass,
   Edit3,
+  Eraser,
   Eye,
   HelpCircle,
   RotateCcw,
@@ -123,7 +124,8 @@ export default function App() {
   const [route, setRoute] = useState<PageRoute>(() => normalizeRoute(window.location.pathname));
   const [text, setText] = useState(STARTER_PASSAGES[0].text);
   const [history, setHistory] = useState<string[]>([]);
-  const [editorView, setEditorView] = useState<"inspect" | "edit">("inspect");
+  const [editorView, setEditorView] = useState<"edit" | "inspect">("edit");
+  const [caretSegment, setCaretSegment] = useState<TokenSegment | null>(null);
   const [target, setTarget] = useState<ActiveTarget | null>(() => {
     const t = STARTER_PASSAGES[0].text;
     const w = STARTER_PASSAGES[0].defaultWord;
@@ -310,11 +312,26 @@ export default function App() {
     setTarget({ mode: "best_word", start: target.start, end: target.start + 3, label: "___" });
   };
 
+  const clearAndWriteOwn = () => {
+    if (text.trim()) {
+      setHistory((prev) => [...prev.slice(-19), text]);
+    }
+    setText("");
+    setTarget(null);
+    setResponse(null);
+    setCaretSegment(null);
+    setError(null);
+    setEditorView("edit");
+    setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 0);
+  };
+
   const loadStarter = (idx: number) => {
     const s = STARTER_PASSAGES[idx];
     setHistory((prev) => [...prev.slice(-19), text]);
     setText(s.text);
-    setEditorView("inspect");
+    setCaretSegment(null);
     setPosFilter("auto");
     setSelectedRarities([]);
     setSteering({ register: 0, intensity: 0, connotation: 0 });
@@ -336,21 +353,58 @@ export default function App() {
     );
   };
 
+  const findSegmentAtOffset = (content: string, offset: number): TokenSegment | null => {
+    const segs = tokenizeProse(content);
+    for (const seg of segs) {
+      if (seg.kind !== "other" && offset >= seg.start && offset <= seg.end) {
+        return seg;
+      }
+    }
+    return null;
+  };
+
   const handleTextareaSelect = () => {
     const el = textareaRef.current;
     if (!el) return;
     let s = el.selectionStart;
     let e = el.selectionEnd;
-    if (e <= s) return;
-    // Trim whitespace around selection
+
+    // Single click / caret placement: remember the word under the cursor for 1-click inspection
+    if (e <= s) {
+      setCaretSegment(findSegmentAtOffset(text, s));
+      return;
+    }
+
+    // Trim whitespace around highlighted selection
     while (s < e && /\s/.test(text[s])) s++;
     while (e > s && /\s/.test(text[e - 1])) e--;
     const selected = text.slice(s, e);
     if (!selected || selected.length > 40) return;
     if (/^_{3,}$|^\[blank\]$/i.test(selected)) {
+      setCaretSegment(null);
       setTarget({ mode: "best_word", start: s, end: e, label: selected });
     } else if (/^[A-Za-z]+(?:'[A-Za-z]+)?$/.test(selected)) {
+      setCaretSegment(null);
       setTarget({ mode: "thesaurus", start: s, end: e, label: selected });
+    }
+  };
+
+  const handleProseChange = (nextVal: string) => {
+    const clamped = nextVal.slice(0, 1500);
+    setText(clamped);
+    setCaretSegment(null);
+
+    // If the writer types or pastes a ___ blank, automatically target it for Best Word mode
+    const blankMatch = /(_{3,}|\[blank\])/i.exec(clamped);
+    if (blankMatch && blankMatch.index !== undefined) {
+      setTarget({
+        mode: "best_word",
+        start: blankMatch.index,
+        end: blankMatch.index + blankMatch[0].length,
+        label: blankMatch[0],
+      });
+    } else {
+      setTarget(null);
     }
   };
 
@@ -440,9 +494,16 @@ export default function App() {
         <main className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-5 py-7 lg:grid-cols-12">
         {/* Left Column: Prose Canvas */}
         <section className="flex flex-col gap-4 lg:col-span-7">
-          {/* Starter Passages */}
+          {/* Starter Passages + Clear for Own Prose */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-[#757068]">Try a passage:</span>
+            <button
+              onClick={clearAndWriteOwn}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#1f1e1c] px-3.5 py-1 text-xs font-medium text-[#faf8f4] transition hover:bg-[#383632]"
+            >
+              <Edit3 className="h-3 w-3" />
+              Paste / Write Your Own
+            </button>
+            <span className="text-xs text-[#8a847a]">or try:</span>
             {STARTER_PASSAGES.map((p, idx) => (
               <button
                 key={p.label}
@@ -460,6 +521,17 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ece7dc] px-4 py-3">
               <div className="inline-flex rounded-lg bg-[#f3efe7] p-0.5 text-xs">
                 <button
+                  onClick={() => setEditorView("edit")}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
+                    editorView === "edit"
+                      ? "bg-white text-[#1f1e1c] shadow-xs"
+                      : "text-[#6b665e] hover:text-[#1f1e1c]"
+                  }`}
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Write / Paste
+                </button>
+                <button
                   onClick={() => setEditorView("inspect")}
                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
                     editorView === "inspect"
@@ -469,17 +541,6 @@ export default function App() {
                 >
                   <Eye className="h-3.5 w-3.5" />
                   Click Words
-                </button>
-                <button
-                  onClick={() => setEditorView("edit")}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${
-                    editorView === "edit"
-                      ? "bg-white text-[#1f1e1c] shadow-xs"
-                      : "text-[#6b665e] hover:text-[#1f1e1c]"
-                  }`}
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  Edit Prose
                 </button>
               </div>
 
@@ -492,6 +553,17 @@ export default function App() {
                   <HelpCircle className="h-3.5 w-3.5 text-[#21514a]" />
                   Insert Blank (___)
                 </button>
+
+                {text.length > 0 && (
+                  <button
+                    onClick={clearAndWriteOwn}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#dfd8cb] px-2.5 py-1.5 text-xs font-medium text-[#5c5851] transition hover:bg-[#f2ede3]"
+                    title="Clear prose box"
+                  >
+                    <Eraser className="h-3.5 w-3.5" />
+                    Clear
+                  </button>
+                )}
 
                 {history.length > 0 && (
                   <button
@@ -508,71 +580,95 @@ export default function App() {
             {/* Interactive Prose Area */}
             <div className="min-h-[260px] p-6">
               {editorView === "inspect" ? (
-                <div className="font-prose text-[1.28rem] leading-[1.9] tracking-[-0.005em] text-[#22201d]">
-                  {segments.map((seg, i) => {
-                    const isSelected =
-                      target !== null && target.start === seg.start && target.end === seg.end;
-                    if (seg.kind === "other") {
-                      return (
-                        <span key={i} className="whitespace-pre-wrap">
-                          {seg.text}
-                        </span>
-                      );
-                    }
-                    if (seg.kind === "blank") {
+                text.trim().length === 0 ? (
+                  <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 text-center">
+                    <p className="text-sm text-[#7a756c]">
+                      No prose yet—paste or write a paragraph first.
+                    </p>
+                    <button
+                      onClick={clearAndWriteOwn}
+                      className="rounded-lg bg-[#1f1e1c] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#383632]"
+                    >
+                      Switch to Write / Paste
+                    </button>
+                  </div>
+                ) : (
+                  <div className="font-prose text-[1.28rem] leading-[1.9] tracking-[-0.005em] text-[#22201d]">
+                    {segments.map((seg, i) => {
+                      const isSelected =
+                        target !== null && target.start === seg.start && target.end === seg.end;
+                      if (seg.kind === "other") {
+                        return (
+                          <span key={i} className="whitespace-pre-wrap">
+                            {seg.text}
+                          </span>
+                        );
+                      }
+                      if (seg.kind === "blank") {
+                        return (
+                          <button
+                            key={i}
+                            onClick={() => selectSegment(seg)}
+                            className={`mx-0.5 inline-flex items-baseline rounded-md px-2 py-0.5 font-sans text-sm font-medium transition ${
+                              isSelected
+                                ? "bg-[#21514a] text-white ring-2 ring-[#21514a]/25"
+                                : "border border-dashed border-[#21514a] bg-[#e9f3f0] text-[#1f4d46] hover:bg-[#d8ebe6]"
+                            }`}
+                          >
+                            {isSelected && previewWord ? previewWord : "___"}
+                          </button>
+                        );
+                      }
                       return (
                         <button
                           key={i}
                           onClick={() => selectSegment(seg)}
-                          className={`mx-0.5 inline-flex items-baseline rounded-md px-2 py-0.5 font-sans text-sm font-medium transition ${
+                          className={`rounded px-0.5 transition ${
                             isSelected
-                              ? "bg-[#21514a] text-white ring-2 ring-[#21514a]/25"
-                              : "border border-dashed border-[#21514a] bg-[#e9f3f0] text-[#1f4d46] hover:bg-[#d8ebe6]"
+                              ? "bg-[#9a3f2b] text-white shadow-xs"
+                              : "hover:bg-[#f3e7e2] hover:text-[#7a2e1d]"
                           }`}
                         >
-                          {isSelected && previewWord ? previewWord : "___"}
+                          {isSelected && previewWord ? previewWord : seg.text}
                         </button>
                       );
-                    }
-                    return (
-                      <button
-                        key={i}
-                        onClick={() => selectSegment(seg)}
-                        className={`rounded px-0.5 transition ${
-                          isSelected
-                            ? "bg-[#9a3f2b] text-white shadow-xs"
-                            : "hover:bg-[#f3e7e2] hover:text-[#7a2e1d]"
-                        }`}
-                      >
-                        {isSelected && previewWord ? previewWord : seg.text}
-                      </button>
-                    );
-                  })}
-                </div>
+                    })}
+                  </div>
+                )
               ) : (
                 <textarea
                   ref={textareaRef}
                   value={text}
-                  onChange={(e) => {
-                    setText(e.target.value.slice(0, 1500));
-                    setTarget(null);
-                  }}
+                  onChange={(e) => handleProseChange(e.target.value)}
                   onMouseUp={handleTextareaSelect}
                   onKeyUp={handleTextareaSelect}
-                  placeholder="Paste a paragraph here. Highlight any word for contextual synonyms, or type ___ for a missing word..."
+                  placeholder="Paste or type your paragraph here…&#10;&#10;• Double-click or highlight any word for contextual synonyms&#10;• Type ___ anywhere to find the best missing word"
                   rows={8}
-                  className="font-prose w-full resize-y bg-transparent text-[1.2rem] leading-[1.8] text-[#22201d] outline-none placeholder:text-[#a69f94]"
+                  className="font-prose w-full resize-y bg-transparent text-[1.22rem] leading-[1.85] text-[#22201d] outline-none placeholder:text-[#a69f94]"
                 />
               )}
             </div>
 
             {/* Footer bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f0ebe1] px-5 py-2.5 text-xs text-[#7a756c]">
-              <span>
-                {editorView === "inspect"
-                  ? "Click any word for contextual synonyms, or click ___ to find the best missing word."
-                  : "Highlight any word to inspect it, or switch to Click Words for one-click exploration."}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {editorView === "edit" && caretSegment ? (
+                  <button
+                    onClick={() => selectSegment(caretSegment)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#9a3f2b] px-3 py-1 text-xs font-medium text-white transition hover:bg-[#7f3221]"
+                  >
+                    {caretSegment.kind === "blank"
+                      ? "Find best word for ___"
+                      : `Find synonyms for “${caretSegment.text}”`}
+                  </button>
+                ) : (
+                  <span>
+                    {editorView === "edit"
+                      ? "Type or paste your own prose. Double-click or highlight any word, or type ___ for a missing word."
+                      : "Click any word for contextual synonyms, or click ___ to find the best missing word."}
+                  </span>
+                )}
+              </div>
               <span className="font-mono-code text-[11px]">{text.length} / 1500</span>
             </div>
           </div>
